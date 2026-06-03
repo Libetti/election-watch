@@ -2,10 +2,19 @@ import { page } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import {
+	CONGRESSIONAL_DISTRICTS_FILL_LAYER,
+	CONGRESSIONAL_DISTRICTS_LINE_LAYER,
+	CONGRESSIONAL_DISTRICTS_SOURCE,
+	CONGRESSIONAL_DISTRICTS_SOURCE_ID,
 	DEFAULT_MAP_CENTER,
 	DEFAULT_MAP_STYLE,
 	DEFAULT_MAP_ZOOM
 } from '$lib/map/config';
+import type {
+	FillLayerSpecification,
+	GeoJSONSourceSpecification,
+	LineLayerSpecification
+} from 'maplibre-gl';
 
 type MapOptions = {
 	container: HTMLDivElement;
@@ -15,11 +24,29 @@ type MapOptions = {
 };
 
 const removeSpy = vi.fn();
+const addSourceSpy = vi.fn();
+const addLayerSpy = vi.fn();
 const mapConstructor = vi.fn((options: MapOptions) => options);
+const loadHandlers: Array<() => void> = [];
 
 class MockMap {
 	constructor(options: MapOptions) {
 		mapConstructor(options);
+	}
+
+	on(event: string, handler: () => void) {
+		if (event === 'load') {
+			loadHandlers.push(handler);
+			handler();
+		}
+	}
+
+	addSource(id: string, source: GeoJSONSourceSpecification) {
+		addSourceSpy(id, source);
+	}
+
+	addLayer(layer: FillLayerSpecification | LineLayerSpecification) {
+		addLayerSpy(layer);
 	}
 
 	remove() {
@@ -46,6 +73,9 @@ describe('Map.svelte', () => {
 	beforeEach(() => {
 		mapConstructor.mockClear();
 		removeSpy.mockClear();
+		addSourceSpy.mockClear();
+		addLayerSpy.mockClear();
+		loadHandlers.length = 0;
 	});
 
 	afterEach(() => {
@@ -72,6 +102,19 @@ describe('Map.svelte', () => {
 		unmount();
 	});
 
+	it('adds the congressional district source and layers on load by default', async () => {
+		const { unmount } = render(await loadMapComponent());
+
+		expect(addSourceSpy).toHaveBeenCalledWith(
+			CONGRESSIONAL_DISTRICTS_SOURCE_ID,
+			CONGRESSIONAL_DISTRICTS_SOURCE
+		);
+		expect(addLayerSpy).toHaveBeenNthCalledWith(1, CONGRESSIONAL_DISTRICTS_FILL_LAYER);
+		expect(addLayerSpy).toHaveBeenNthCalledWith(2, CONGRESSIONAL_DISTRICTS_LINE_LAYER);
+
+		unmount();
+	});
+
 	it('supports overriding style and viewport props', async () => {
 		const customCenter: [number, number] = [-77.0369, 38.9072];
 		const customZoom = 8;
@@ -87,6 +130,17 @@ describe('Map.svelte', () => {
 		expect(options.center).toEqual(customCenter);
 		expect(options.zoom).toBe(customZoom);
 		expect(options.style).toBe(customStyle);
+
+		unmount();
+	});
+
+	it('skips the congressional district overlay when disabled', async () => {
+		const { unmount } = render(await loadMapComponent(), {
+			showCongressionalDistricts: false
+		});
+
+		expect(addSourceSpy).not.toHaveBeenCalled();
+		expect(addLayerSpy).not.toHaveBeenCalled();
 
 		unmount();
 	});
