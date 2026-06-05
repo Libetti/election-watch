@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import {
+		getDistrictFeatureByGeoid,
+		getFeatureBounds,
+		type CongressionalDistrictFeatureCollection
+	} from '$lib/congressional-districts';
 	import { maplibregl } from '$lib/map/maplibre';
 	import {
 		CONGRESSIONAL_DISTRICTS_FILL_LAYER,
@@ -18,37 +23,72 @@
 		initialZoom = DEFAULT_MAP_ZOOM,
 		styleUrl = DEFAULT_MAP_STYLE,
 		showCongressionalDistricts = true,
+		districtsGeoJson = null,
+		selectedDistrictGeoid = null,
 		className = ''
 	}: {
 		initialCenter?: LngLat;
 		initialZoom?: number;
 		styleUrl?: string;
 		showCongressionalDistricts?: boolean;
+		districtsGeoJson?: CongressionalDistrictFeatureCollection | null;
+		selectedDistrictGeoid?: string | null;
 		className?: string;
 	} = $props();
 
 	let container: HTMLDivElement;
+	let map: maplibregl.Map | null = null;
+	let mapLoaded = $state(false);
+
+	const flyToSelectedDistrict = () => {
+		if (!map || !mapLoaded || !districtsGeoJson || !selectedDistrictGeoid) {
+			return;
+		}
+
+		const feature = getDistrictFeatureByGeoid(districtsGeoJson, selectedDistrictGeoid);
+		const bounds = feature ? getFeatureBounds(feature) : null;
+
+		if (!bounds) {
+			return;
+		}
+
+		map.fitBounds(bounds, {
+			padding: 48,
+			duration: 1200,
+			maxZoom: 8
+		});
+	};
+
+	$effect(() => {
+		flyToSelectedDistrict();
+	});
 
 	onMount(() => {
-		const map = new maplibregl.Map({
+		const instance = new maplibregl.Map({
 			container,
 			style: styleUrl,
 			center: initialCenter,
 			zoom: initialZoom
 		});
+		map = instance;
 
-		map.on('load', () => {
+		instance.on('load', () => {
+			mapLoaded = true;
+			flyToSelectedDistrict();
+
 			if (!showCongressionalDistricts) {
 				return;
 			}
 
-			map.addSource(CONGRESSIONAL_DISTRICTS_SOURCE_ID, CONGRESSIONAL_DISTRICTS_SOURCE);
-			map.addLayer(CONGRESSIONAL_DISTRICTS_FILL_LAYER);
-			map.addLayer(CONGRESSIONAL_DISTRICTS_LINE_LAYER);
+			instance.addSource(CONGRESSIONAL_DISTRICTS_SOURCE_ID, CONGRESSIONAL_DISTRICTS_SOURCE);
+			instance.addLayer(CONGRESSIONAL_DISTRICTS_FILL_LAYER);
+			instance.addLayer(CONGRESSIONAL_DISTRICTS_LINE_LAYER);
 		});
 
 		return () => {
-			map.remove();
+			instance.remove();
+			map = null;
+			mapLoaded = false;
 		};
 	});
 </script>

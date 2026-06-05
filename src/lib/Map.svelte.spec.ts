@@ -10,6 +10,7 @@ import {
 	DEFAULT_MAP_STYLE,
 	DEFAULT_MAP_ZOOM
 } from '$lib/map/config';
+import type { CongressionalDistrictFeatureCollection } from '$lib/congressional-districts';
 import type {
 	FillLayerSpecification,
 	GeoJSONSourceSpecification,
@@ -26,6 +27,7 @@ type MapOptions = {
 const removeSpy = vi.fn();
 const addSourceSpy = vi.fn();
 const addLayerSpy = vi.fn();
+const fitBoundsSpy = vi.fn();
 const mapConstructor = vi.fn((options: MapOptions) => options);
 const loadHandlers: Array<() => void> = [];
 
@@ -47,6 +49,10 @@ class MockMap {
 
 	addLayer(layer: FillLayerSpecification | LineLayerSpecification) {
 		addLayerSpy(layer);
+	}
+
+	fitBounds(bounds: [[number, number], [number, number]], options: object) {
+		fitBoundsSpy(bounds, options);
 	}
 
 	remove() {
@@ -75,6 +81,7 @@ describe('Map.svelte', () => {
 		removeSpy.mockClear();
 		addSourceSpy.mockClear();
 		addLayerSpy.mockClear();
+		fitBoundsSpy.mockClear();
 		loadHandlers.length = 0;
 	});
 
@@ -151,5 +158,76 @@ describe('Map.svelte', () => {
 		unmount();
 
 		expect(removeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it('flies to the selected district when a matching GEOID is provided', async () => {
+		const districtsGeoJson: CongressionalDistrictFeatureCollection = {
+			type: 'FeatureCollection',
+			features: [
+				{
+					type: 'Feature',
+					properties: {
+						STATEFP: '06',
+						CD119FP: '03',
+						GEOIDFQ: '5001900US0603',
+						GEOID: '0603',
+						NAMELSAD: 'Congressional District 3',
+						LSAD: 'C2',
+						CDSESSN: '119',
+						ALAND: 1,
+						AWATER: 0
+					},
+					geometry: {
+						type: 'Polygon',
+						coordinates: [
+							[
+								[-121, 36],
+								[-120, 36],
+								[-120, 37],
+								[-121, 37],
+								[-121, 36]
+							]
+						]
+					}
+				}
+			]
+		};
+
+		const { unmount } = render(await loadMapComponent(), {
+			districtsGeoJson,
+			selectedDistrictGeoid: '0603'
+		});
+
+		await vi.waitFor(() => {
+			expect(fitBoundsSpy).toHaveBeenCalledWith(
+				[
+					[-121, 36],
+					[-120, 37]
+				],
+				{
+					padding: 48,
+					duration: 1200,
+					maxZoom: 8
+				}
+			);
+		});
+
+		unmount();
+	});
+
+	it('does not fly when the selected GEOID is missing from the dataset', async () => {
+		const districtsGeoJson: CongressionalDistrictFeatureCollection = {
+			type: 'FeatureCollection',
+			features: []
+		};
+
+		const { unmount } = render(await loadMapComponent(), {
+			districtsGeoJson,
+			selectedDistrictGeoid: '9999'
+		});
+
+		expect(fitBoundsSpy).not.toHaveBeenCalled();
+
+		unmount();
 	});
 });
