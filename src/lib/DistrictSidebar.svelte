@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { slide } from 'svelte/transition';
 	import type { DistrictStateGroup } from '$lib/congressional-districts';
 
 	let {
@@ -12,9 +13,17 @@
 	} = $props();
 
 	let isOpen = $state(true);
+	let openGroups = $state<Record<string, boolean>>({});
 
 	function toggleSidebar() {
 		isOpen = !isOpen;
+	}
+
+	function toggleGroup(stateFp: string) {
+		openGroups = {
+			...openGroups,
+			[stateFp]: !openGroups[stateFp]
+		};
 	}
 </script>
 
@@ -45,27 +54,46 @@
 
 	<div class="group-list">
 		{#each districtGroups as group (group.stateFp)}
-			<details class="district-group" data-testid={`district-group-${group.stateFp}`}>
-				<summary>
+			<section class="district-group" data-testid={`district-group-${group.stateFp}`}>
+				<button
+					type="button"
+					class="group-summary"
+					aria-expanded={openGroups[group.stateFp] ? 'true' : 'false'}
+					aria-controls={`district-group-panel-${group.stateFp}`}
+					onclick={() => toggleGroup(group.stateFp)}
+				>
 					<span>{group.stateName}</span>
 					<span>{group.districts.length}</span>
-				</summary>
+				</button>
 
-				<ul aria-label={`${group.stateName} districts`}>
-					{#each group.districts as district (district.geoid)}
-						<li>
-							<button
-								type="button"
-								class:selected={district.geoid === selectedDistrictGeoid}
-								aria-pressed={district.geoid === selectedDistrictGeoid}
-								onclick={() => onSelect(district.geoid)}
-							>
-								{district.districtLabel}
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</details>
+				{#if openGroups[group.stateFp]}
+					<div id={`district-group-panel-${group.stateFp}`} transition:slide={{ duration: 180 }}>
+						<table class="district-table" aria-label={`${group.stateName} districts`}>
+							<thead>
+								<tr>
+									<th scope="col">District</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each group.districts as district (district.geoid)}
+									<tr>
+										<td>
+											<button
+												type="button"
+												class:selected={district.geoid === selectedDistrictGeoid}
+												aria-pressed={district.geoid === selectedDistrictGeoid}
+												onclick={() => onSelect(district.geoid)}
+											>
+												{district.districtLabel}
+											</button>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</section>
 		{/each}
 	</div>
 </aside>
@@ -86,7 +114,9 @@
 		background: rgba(255, 255, 255, 0.98);
 		color: #0f172a;
 		padding: 0;
-		font: 700 1rem/1 Arial, sans-serif;
+		font:
+			700 1rem/1 Arial,
+			sans-serif;
 		box-shadow: 10px 8px 18px rgba(15, 23, 42, 0.16);
 		backdrop-filter: blur(6px);
 	}
@@ -106,10 +136,9 @@
 		flex-direction: column;
 		width: min(22rem, 86vw);
 		height: 100vh;
-		padding: 4.5rem 1rem 1rem;
+		padding: 4.5rem 0 1rem 1rem;
 		background:
-			linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(241, 245, 249, 0.98)),
-			#f8fafc;
+			linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(241, 245, 249, 0.98)), #f8fafc;
 		border-right: 1px solid transparent;
 		box-shadow: none;
 		transform: translateX(-100%);
@@ -124,19 +153,23 @@
 	}
 
 	.sidebar-header {
-		padding: 0 0.25rem 1rem;
+		padding: 0 1rem 1rem 0.25rem;
 		border-bottom: 1px solid rgba(148, 163, 184, 0.25);
 	}
 
 	.sidebar-header h2 {
 		margin: 0;
-		font: 700 1.35rem/1.2 'Arial', sans-serif;
+		font:
+			700 1.35rem/1.2 'Arial',
+			sans-serif;
 		color: #0f172a;
 	}
 
 	.sidebar-header p {
 		margin: 0.35rem 0 0;
-		font: 500 0.85rem/1.3 'Arial', sans-serif;
+		font:
+			500 0.85rem/1.3 'Arial',
+			sans-serif;
 		color: #475569;
 	}
 
@@ -144,50 +177,79 @@
 		flex: 1;
 		overflow: auto;
 		padding-top: 0.75rem;
+		padding-right: 1rem;
 	}
 
 	.district-group {
 		border-bottom: 1px solid rgba(148, 163, 184, 0.2);
 	}
 
-	.district-group summary {
+	.group-summary {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		width: 100%;
+		border: 0;
+		background: transparent;
 		padding: 0.9rem 0.25rem;
 		cursor: pointer;
-		font: 600 0.98rem/1.3 'Arial', sans-serif;
+		font:
+			600 0.98rem/1.3 'Arial',
+			sans-serif;
 		color: #0f172a;
-		list-style: none;
+		text-align: left;
 	}
 
-	.district-group summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.district-group ul {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
-		gap: 0.5rem;
-		padding: 0 0.1rem 1rem;
-		margin: 0;
-		list-style: none;
-	}
-
-	.district-group button {
+	.district-table {
 		width: 100%;
-		border: 1px solid rgba(59, 130, 246, 0.18);
-		border-radius: 0.8rem;
-		background: rgba(255, 255, 255, 0.88);
-		color: #0f172a;
-		padding: 0.7rem 0.5rem;
-		font: 600 0.95rem/1 'Arial', sans-serif;
+		border-collapse: collapse;
+		margin: 0.15rem 0 1rem;
 	}
 
-	.district-group button.selected {
-		background: #1d4ed8;
-		border-color: #1d4ed8;
-		color: #eff6ff;
+	.district-table th,
+	.district-table td {
+		padding: 0.55rem 0.25rem;
+		text-align: left;
+		border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+	}
+
+	.district-table th {
+		font:
+			600 0.76rem/1.3 'Arial',
+			sans-serif;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: #64748b;
+	}
+
+	.district-table tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	.district-table td {
+		padding: 0;
+	}
+
+	.district-table button {
+		display: block;
+		width: 100%;
+		border: 0;
+		background: transparent;
+		color: #0f172a;
+		padding: 0.55rem 0.25rem;
+		font:
+			600 0.95rem/1.3 'Arial',
+			sans-serif;
+		cursor: pointer;
+		text-align: left;
+	}
+
+	.district-table button:hover {
+		color: #1d4ed8;
+	}
+
+	.district-table button.selected {
+		color: #1d4ed8;
 	}
 
 	@media (min-width: 960px) {

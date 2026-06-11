@@ -54,10 +54,13 @@ describe('DistrictSidebar.svelte', () => {
 	it('renders state headings with accordion groups collapsed by default', async () => {
 		render(await loadSidebar(), { districtGroups });
 
-		await expect.element(page.getByText('California')).toBeInTheDocument();
-		await expect.element(page.getByText('Delaware')).toBeInTheDocument();
-		await expect.element(page.getByTestId('district-group-06')).not.toHaveAttribute('open');
-		await expect.element(page.getByTestId('district-group-10')).not.toHaveAttribute('open');
+		const californiaToggle = page.getByRole('button', { name: 'California 2' });
+		const delawareToggle = page.getByRole('button', { name: 'Delaware 1' });
+
+		await expect.element(californiaToggle).toBeInTheDocument();
+		await expect.element(delawareToggle).toBeInTheDocument();
+		await expect.element(californiaToggle).toHaveAttribute('aria-expanded', 'false');
+		await expect.element(delawareToggle).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	it('can reopen the panel after hiding it', async () => {
@@ -86,7 +89,7 @@ describe('DistrictSidebar.svelte', () => {
 			onSelect
 		});
 
-		await page.getByText('California').click();
+		await page.getByRole('button', { name: 'California 2' }).click();
 
 		await expect.element(page.getByText('3')).toBeInTheDocument();
 		await expect.element(page.getByText('12')).toBeInTheDocument();
